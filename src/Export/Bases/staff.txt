@@ -1,0 +1,12 @@
+-- Item data (c) Grinding Gear Games
+local itemBases = ...
+
+#type Staff
+#baseMatch BaseType Metadata/Items/Staves/AbstractStaff
+
+#type Staff
+#subType Warstaff
+#socketLimit 3
+#baseMatch Metadata/Items/Weapons/TwoHandWeapons/Staves/FourQuarterstaff%d+
+#baseMatch Metadata/Items/Weapons/TwoHandWeapons/Staves/FourQuarterstaff%d+Cruel
+#baseMatch Metadata/Items/Weapons/TwoHandWeapons/Staves/FourQuarterstaff%d+Endgame

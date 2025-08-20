@@ -1,0 +1,19 @@
+-- Item data (c) Grinding Gear Games
+local itemBases = ...
+
+#type One Handed Sword
+#socketLimit 2
+#baseMatch BaseType Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/AbstractOneHandSword
+
+#forceHide true
+#base Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/StormBladeOneHand
+#forceHide false
+
+#type Two Handed Sword
+#subType
+#socketLimit 3
+#baseMatch BaseType Metadata/Items/Weapons/TwoHandWeapons/TwoHandSwords/AbstractTwoHandSword
+
+#forceHide true
+#base Metadata/Items/Weapons/TwoHandWeapons/TwoHandSwords/StormBladeTwoHand
+#forceHide false

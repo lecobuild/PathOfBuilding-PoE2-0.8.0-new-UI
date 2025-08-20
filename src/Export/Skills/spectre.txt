@@ -1,0 +1,7 @@
+-- Path of Building
+--
+-- Spectre active skills
+-- Skill data (c) Grinding Gear Games
+--
+local skills, mod, flag, skill = ...
+
