@@ -254,7 +254,7 @@ function EditClass:Draw(viewPort, noTooltip)
 	
 	-- Use modern UI drawing if available, fallback to classic
 	if modernUI and modernUI.drawInput then
-		-- Draw modern input field with rounded corners and focus states
+		-- Draw modern input field with rounded corners and focus states (DPI-aware)
 		modernUI.drawInput(x, y, width, height, inputState, 4)
 	else
 		-- Fallback to original drawing method
@@ -287,11 +287,20 @@ function EditClass:Draw(viewPort, noTooltip)
 	local textHeight = self.lineHeight or (height - 4)
 	if self.prompt then
 		if not enabled then
-			DrawString(textX, textY, "LEFT", textHeight, self.font, self.disableCol..self.prompt)
+			if modernUI and modernUI.fonts and modernUI.fonts.drawString then
+				modernUI.fonts.drawString(textX, textY, "LEFT", textHeight, self.font, self.disableCol..self.prompt)
+			else
+				DrawString(textX, textY, "LEFT", textHeight, self.font, self.disableCol..self.prompt)
+			end
 		else
-			DrawString(textX, textY, "LEFT", textHeight, self.font, self.textCol..self.prompt..":")
+			if modernUI and modernUI.fonts and modernUI.fonts.drawString then
+				modernUI.fonts.drawString(textX, textY, "LEFT", textHeight, self.font, self.textCol..self.prompt..":")
+			else
+				DrawString(textX, textY, "LEFT", textHeight, self.font, self.textCol..self.prompt..":")
+			end
 		end
-		textX = textX + DrawStringWidth(textHeight, self.font, self.prompt) + textHeight/2
+		local promptWidth = modernUI and modernUI.fonts and modernUI.fonts.getStringWidth(textHeight, self.font, self.prompt) or DrawStringWidth(textHeight, self.font, self.prompt)
+		textX = textX + promptWidth + textHeight/2
 	end
 	if not enabled then
 		return

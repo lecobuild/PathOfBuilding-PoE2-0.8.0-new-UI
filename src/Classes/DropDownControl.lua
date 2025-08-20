@@ -256,7 +256,7 @@ function DropDownClass:Draw(viewPort, noTooltip)
 	
 	-- Use modern UI drawing if available, fallback to classic
 	if modernUI and modernUI.drawDropdown then
-		-- Draw modern dropdown with rounded corners
+		-- Draw modern dropdown with rounded corners (DPI-aware)
 		modernUI.drawDropdown(x, y, width, height, dropdownState, 4)
 		
 		-- Draw dropdown list background if dropped
@@ -360,10 +360,18 @@ function DropDownClass:Draw(viewPort, noTooltip)
 		end
 	end
 	SetViewport(x + 2, y + 2, width - height, lineHeight)
-	DrawString(0, 0, "LEFT", lineHeight, "VAR", selLabel or "")
-	if selDetail ~= nil then
-		local dx = DrawStringWidth(lineHeight, "VAR", selDetail)
-		DrawString(width - dx - 22, 0, "LEFT", lineHeight, "VAR", selDetail)
+	if modernUI and modernUI.fonts and modernUI.fonts.drawString then
+		modernUI.fonts.drawString(0, 0, "LEFT", lineHeight, "VAR", selLabel or "")
+		if selDetail ~= nil then
+			local dx = modernUI.fonts.getStringWidth(lineHeight, "VAR", selDetail)
+			modernUI.fonts.drawString(width - dx - 22, 0, "LEFT", lineHeight, "VAR", selDetail)
+		end
+	else
+		DrawString(0, 0, "LEFT", lineHeight, "VAR", selLabel or "")
+		if selDetail ~= nil then
+			local dx = DrawStringWidth(lineHeight, "VAR", selDetail)
+			DrawString(width - dx - 22, 0, "LEFT", lineHeight, "VAR", selDetail)
+		end
 	end
 	SetViewport()
 

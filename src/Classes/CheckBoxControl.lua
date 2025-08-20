@@ -48,7 +48,7 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 	
 	-- Use modern UI drawing if available, fallback to classic
 	if modernUI and modernUI.drawCheckbox then
-		-- Draw modern checkbox with rounded corners
+		-- Draw modern checkbox with rounded corners (DPI-aware)
 		modernUI.drawCheckbox(x, y, size, checkboxState, self.state, 3)
 		
 		-- Draw label with modern colors
@@ -59,7 +59,11 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 		
 		if label then
 			SetDrawColor(colors.text[1], colors.text[2], colors.text[3])
-			DrawString(x - 5, y + 2, "RIGHT_X", size - 4, "VAR", label)
+			if modernUI and modernUI.fonts and modernUI.fonts.drawString then
+				modernUI.fonts.drawString(x - 5, y + 2, "RIGHT_X", size - 4, "VAR", label)
+			else
+				DrawString(x - 5, y + 2, "RIGHT_X", size - 4, "VAR", label)
+			end
 		end
 	else
 		-- Fallback to original drawing method

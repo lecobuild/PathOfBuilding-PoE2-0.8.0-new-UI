@@ -102,6 +102,7 @@ function main:Init()
 	self.slotOnlyTooltips = true
 	self.POESESSID = ""
 	self.showPublicBuilds = true
+	self.uiScale = -1  -- -1 = Auto-detect, or specific scale value
 
 	if self.userPath then
 		self:ChangeUserPath(self.userPath, ignoreBuild)
@@ -124,6 +125,11 @@ function main:Init()
 
 	self.inputEvents = { }
 	self.tooltipLines = { }
+
+	-- Initialize DPI scaling system for 4K support
+	if modernUI and modernUI.dpi then
+		modernUI.dpi.init()
+	end
 
 	self.tree = { }
 	self:LoadTree(latestTreeVersion)
@@ -619,6 +625,9 @@ function main:LoadSettings(ignoreBuild)
 				if node.attrib.showPublicBuilds then
 					self.showPublicBuilds = node.attrib.showPublicBuilds == "true"
 				end
+				if node.attrib.uiScale then
+					self.uiScale = tonumber(node.attrib.uiScale) or -1
+				end
 			end
 		end
 	end
@@ -729,7 +738,8 @@ function main:SaveSettings()
 		POESESSID = self.POESESSID,
 		invertSliderScrollDirection = tostring(self.invertSliderScrollDirection),
 		disableDevAutoSave = tostring(self.disableDevAutoSave),
-		showPublicBuilds = tostring(self.showPublicBuilds)
+		showPublicBuilds = tostring(self.showPublicBuilds),
+		uiScale = tostring(self.uiScale)
 	} })
 	local res, errMsg = common.xml.SaveXMLFile(setXML, self.userPath.."Settings.xml")
 	if not res then
@@ -910,6 +920,31 @@ function main:OpenOptionsPopup()
 	end)
 
 	nextRow()
+	controls.uiScale = new("DropDownControl", { "TOPLEFT", nil, "TOPLEFT" }, { defaultLabelPlacementX, currentY, 100, 18 }, 
+		modernUI and modernUI.dpi and modernUI.dpi.getScaleOptions() or {
+			{label = "Auto", value = -1},
+			{label = "100%", value = 1.0},
+			{label = "125%", value = 1.25},
+			{label = "150%", value = 1.5},
+			{label = "200%", value = 2.0}
+		}, function(index, value)
+		self.uiScale = value.value
+		-- Apply the scale immediately
+		if modernUI and modernUI.dpi then
+			modernUI.dpi.setScale(value.value)
+		end
+	end)
+	controls.uiScaleLabel = new("LabelControl", { "RIGHT", controls.uiScale, "LEFT" }, { defaultLabelSpacingPx, 0, 0, 16 }, "^7UI Scale (4K Support):")
+	controls.uiScale.tooltipText = "Adjusts the size of all UI elements for high-DPI displays.\nAuto-detect works best for most users.\nUse higher values for 4K monitors."
+	-- Set current value
+	for i, option in ipairs(controls.uiScale.list) do
+		if option.value == self.uiScale then
+			controls.uiScale.selIndex = i
+			break
+		end
+	end
+
+	nextRow()
 	drawSectionHeader("build", "Build-related options")
 
 	controls.showThousandsSeparators = new("CheckBoxControl", { "TOPLEFT", nil, "TOPLEFT"}, { defaultLabelPlacementX, currentY, 20 }, "^7Show thousands separators:", function(state)
@@ -1008,6 +1043,7 @@ function main:OpenOptionsPopup()
 	local initialInvertSliderScrollDirection = self.invertSliderScrollDirection
 	local initialDisableDevAutoSave = self.disableDevAutoSave
 	local initialShowPublicBuilds = self.showPublicBuilds
+	local initialUiScale = self.uiScale
 
 	-- last line with buttons has more spacing
 	nextRow(1.5)
@@ -1058,6 +1094,11 @@ function main:OpenOptionsPopup()
 		self.invertSliderScrollDirection = initialInvertSliderScrollDirection
 		self.disableDevAutoSave = initialDisableDevAutoSave
 		self.showPublicBuilds = initialShowPublicBuilds
+		self.uiScale = initialUiScale
+		-- Restore UI scale
+		if modernUI and modernUI.dpi then
+			modernUI.dpi.setScale(initialUiScale)
+		end
 		main:ClosePopup()
 	end)
 	nextRow(1.5)

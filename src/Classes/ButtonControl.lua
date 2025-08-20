@@ -54,7 +54,7 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	
 	-- Use modern UI drawing if available, fallback to classic
 	if modernUI and modernUI.drawButton then
-		-- Draw modern button with rounded corners and shadows
+		-- Draw modern button with rounded corners and shadows (DPI-aware)
 		modernUI.drawButton(x, y, width, height, buttonState, nil, 6)
 		
 		-- Handle special button symbols with modern styling
@@ -90,10 +90,14 @@ function ButtonClass:Draw(viewPort, noTooltip)
 					centerX + iconSize/2 + i + 2, centerY - iconSize/2)
 			end
 		else
-			-- Regular text label with improved typography
+			-- Regular text label with improved typography and DPI scaling
 			local overSize = self.overSizeText or 0
 			local textHeight = height - 4 + overSize * 2
-			DrawString(x + width / 2, y + (height - textHeight) / 2, "CENTER_X", textHeight, "VAR", label)
+			if modernUI and modernUI.fonts and modernUI.fonts.drawString then
+				modernUI.fonts.drawString(x + width / 2, y + (height - textHeight) / 2, "CENTER_X", textHeight, "VAR", label)
+			else
+				DrawString(x + width / 2, y + (height - textHeight) / 2, "CENTER_X", textHeight, "VAR", label)
+			end
 		end
 		
 		-- Handle custom images

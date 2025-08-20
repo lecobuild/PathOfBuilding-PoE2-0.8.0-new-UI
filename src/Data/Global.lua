@@ -119,8 +119,233 @@ end
 -- Modern UI Helper Functions for enhanced drawing
 modernUI = {}
 
--- Draw rounded rectangle using multiple small rectangles (approximation)
+-- DPI and Scaling System for 4K support
+modernUI.dpi = {}
+
+-- Initialize DPI scaling system
+function modernUI.dpi.init()
+	local screenW, screenH = GetScreenSize()
+	
+	-- Detect DPI scaling based on screen resolution and typical monitor sizes
+	-- This is an approximation since we can't directly query system DPI
+	local detectedScale = 1.0
+	
+	if screenW >= 3840 and screenH >= 2160 then
+		-- 4K resolution - likely needs 2x scaling
+		detectedScale = 2.0
+	elseif screenW >= 2560 and screenH >= 1440 then
+		-- 1440p - might need 1.25x or 1.5x scaling
+		detectedScale = 1.25
+	elseif screenW >= 1920 and screenH >= 1080 then
+		-- 1080p - standard scaling
+		detectedScale = 1.0
+	else
+		-- Lower resolutions
+		detectedScale = 1.0
+	end
+	
+	-- Allow manual override from settings
+	modernUI.dpi.scale = main and main.uiScale or detectedScale
+	modernUI.dpi.autoDetectedScale = detectedScale
+	
+	-- Calculate derived values
+	modernUI.dpi.fontScale = modernUI.dpi.scale
+	modernUI.dpi.shadowScale = modernUI.dpi.scale
+	
+	-- Store original screen dimensions
+	modernUI.dpi.screenW = screenW
+	modernUI.dpi.screenH = screenH
+	
+	ConPrintf("DPI System initialized: Scale=%.2f, Auto-detected=%.2f, Resolution=%dx%d", 
+		modernUI.dpi.scale, detectedScale, screenW, screenH)
+end
+
+-- Scale size values based on DPI
+function modernUI.dpi.scaleSize(size)
+	if not modernUI.dpi.scale then
+		modernUI.dpi.init()
+	end
+	return math.floor(size * modernUI.dpi.scale + 0.5)
+end
+
+-- Scale font size with special handling
+function modernUI.dpi.scaleFont(fontSize)
+	if not modernUI.dpi.fontScale then
+		modernUI.dpi.init()
+	end
+	-- Font scaling is slightly different - we want crisp text
+	local scaled = fontSize * modernUI.dpi.fontScale
+	-- Round to nearest even number for better font rendering
+	return math.floor(scaled / 2 + 0.5) * 2
+end
+
+-- Scale coordinate values  
+function modernUI.dpi.scaleCoord(coord)
+	if not modernUI.dpi.scale then
+		modernUI.dpi.init()
+	end
+	return math.floor(coord * modernUI.dpi.scale + 0.5)
+end
+
+-- Get available UI scale options
+function modernUI.dpi.getScaleOptions()
+	return {
+		{label = "50%", value = 0.5},
+		{label = "75%", value = 0.75}, 
+		{label = "100%", value = 1.0},
+		{label = "125%", value = 1.25},
+		{label = "150%", value = 1.5},
+		{label = "175%", value = 1.75},
+		{label = "200%", value = 2.0},
+		{label = "250%", value = 2.5},
+		{label = "300%", value = 3.0},
+		{label = "Auto", value = -1} -- Special value for auto-detection
+	}
+end
+
+-- Set UI scale and reinitialize
+function modernUI.dpi.setScale(newScale)
+	if newScale == -1 then
+		-- Auto-detection
+		modernUI.dpi.init()
+	else
+		modernUI.dpi.scale = newScale
+		modernUI.dpi.fontScale = newScale
+		modernUI.dpi.shadowScale = newScale
+	end
+	
+	-- Save to settings
+	if main then
+		main.uiScale = newScale
+	end
+	
+	ConPrintf("UI Scale changed to: %.2f", modernUI.dpi.scale)
+end
+
+-- High-Quality Font System for 4K
+modernUI.fonts = {}
+
+-- Get optimal font size for current DPI
+function modernUI.fonts.getOptimalSize(baseFontSize)
+	if not modernUI.dpi.scale then
+		modernUI.dpi.init()
+	end
+	
+	local scaledSize = modernUI.dpi.scaleFont(baseFontSize)
+	
+	-- Available font sizes in the system (based on existing .tga files)
+	local availableSizes = {10, 12, 14, 16, 18, 20, 24, 28, 32}
+	
+	-- For high DPI, we might need larger fonts
+	if modernUI.dpi.scale >= 2.0 then
+		-- Add larger sizes for 4K
+		availableSizes = {10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64}
+	elseif modernUI.dpi.scale >= 1.5 then
+		-- Add medium sizes for 1440p
+		availableSizes = {10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48}
+	end
+	
+	-- Find closest available size
+	local bestSize = availableSizes[1]
+	local bestDiff = math.abs(scaledSize - bestSize)
+	
+	for _, size in ipairs(availableSizes) do
+		local diff = math.abs(scaledSize - size)
+		if diff < bestDiff then
+			bestSize = size
+			bestDiff = diff
+		end
+	end
+	
+	return bestSize
+end
+
+-- Enhanced DrawString wrapper with DPI scaling
+function modernUI.fonts.drawString(x, y, align, height, font, text)
+	-- Scale coordinates
+	local scaledX = modernUI.dpi.scaleCoord(x)
+	local scaledY = modernUI.dpi.scaleCoord(y)
+	
+	-- Get optimal font size
+	local optimalHeight = modernUI.fonts.getOptimalSize(height)
+	
+	-- Use the enhanced font rendering
+	DrawString(scaledX, scaledY, align, optimalHeight, font, text)
+end
+
+-- Enhanced DrawStringWidth wrapper with DPI scaling
+function modernUI.fonts.getStringWidth(height, font, text)
+	local optimalHeight = modernUI.fonts.getOptimalSize(height)
+	local width = DrawStringWidth(optimalHeight, font, text)
+	
+	-- Scale the result back down if we used a larger font
+	if optimalHeight ~= height then
+		width = width * (height / optimalHeight)
+	end
+	
+	return modernUI.dpi.scaleSize(width)
+end
+
+-- Create high-resolution font files (this would be called during setup)
+function modernUI.fonts.generateHighResFonts()
+	-- This is a placeholder - in real implementation, we would:
+	-- 1. Use a font rendering library to generate .tga files
+	-- 2. Create fonts at 40, 48, 56, 64, 72, 96px sizes
+	-- 3. Save them in runtime/SimpleGraphic/Fonts/
+	
+	ConPrintf("High-resolution fonts would be generated here for 4K support")
+	ConPrintf("Sizes needed: 40, 48, 56, 64, 72, 96px for Liberation Sans and Bitstream Vera Sans Mono")
+end
+
+-- Draw rounded rectangle using multiple small rectangles (approximation) - DPI Aware
 function modernUI.drawRoundedRect(x, y, width, height, radius)
+	-- Scale all parameters for DPI
+	x = modernUI.dpi.scaleCoord(x)
+	y = modernUI.dpi.scaleCoord(y) 
+	width = modernUI.dpi.scaleSize(width)
+	height = modernUI.dpi.scaleSize(height)
+	radius = modernUI.dpi.scaleSize(radius)
+	
+	radius = math.min(radius, width/2, height/2)
+	
+	-- Main body (without corners)
+	DrawImage(nil, x + radius, y, width - 2*radius, height)
+	DrawImage(nil, x, y + radius, radius, height - 2*radius)
+	DrawImage(nil, x + width - radius, y + radius, radius, height - 2*radius)
+	
+	-- Corner approximation using smaller rectangles - scaled for DPI
+	local steps = math.max(3, math.floor(radius/3))
+	local pixelSize = modernUI.dpi.scaleSize(1) -- Scale pixel size for high DPI
+	
+	for i = 0, steps-1 do
+		local angle = (i * 90) / steps
+		local cos_a = math.cos(math.rad(angle))
+		local sin_a = math.sin(math.rad(angle))
+		
+		-- Top-left corner
+		local cx1 = x + radius - radius * cos_a
+		local cy1 = y + radius - radius * sin_a
+		DrawImage(nil, cx1, cy1, pixelSize * 2, pixelSize * 2)
+		
+		-- Top-right corner  
+		local cx2 = x + width - radius + radius * sin_a
+		local cy2 = y + radius - radius * cos_a
+		DrawImage(nil, cx2, cy2, pixelSize * 2, pixelSize * 2)
+		
+		-- Bottom-right corner
+		local cx3 = x + width - radius + radius * cos_a
+		local cy3 = y + height - radius + radius * sin_a
+		DrawImage(nil, cx3, cy3, pixelSize * 2, pixelSize * 2)
+		
+		-- Bottom-left corner
+		local cx4 = x + radius - radius * sin_a
+		local cy4 = y + height - radius + radius * cos_a
+		DrawImage(nil, cx4, cy4, pixelSize * 2, pixelSize * 2)
+	end
+end
+
+-- Original function without DPI scaling (for internal use)
+function modernUI.drawRoundedRectRaw(x, y, width, height, radius)
 	radius = math.min(radius, width/2, height/2)
 	
 	-- Main body (without corners)
@@ -157,12 +382,18 @@ function modernUI.drawRoundedRect(x, y, width, height, radius)
 	end
 end
 
--- Draw shadow effect
+-- Draw shadow effect - DPI Aware
 function modernUI.drawShadow(x, y, width, height, shadowSize, opacity)
-	shadowSize = shadowSize or 4
+	shadowSize = modernUI.dpi.scaleSize(shadowSize or 4)
 	opacity = opacity or 0.3
 	
-	-- Simple shadow approximation
+	-- Scale coordinates and dimensions
+	x = modernUI.dpi.scaleCoord(x)
+	y = modernUI.dpi.scaleCoord(y)
+	width = modernUI.dpi.scaleSize(width)
+	height = modernUI.dpi.scaleSize(height)
+	
+	-- Simple shadow approximation with better quality for high DPI
 	for i = 1, shadowSize do
 		local alpha = opacity * (shadowSize - i) / shadowSize
 		SetDrawColor(0, 0, 0, alpha)
@@ -194,32 +425,43 @@ modernUI.buttonStates = {
 	}
 }
 
--- Draw modern button
+-- Draw modern button - DPI Aware
 function modernUI.drawButton(x, y, width, height, state, label, radius)
 	radius = radius or 6
 	state = state or "normal"
 	
 	local colors = modernUI.buttonStates[state]
 	
-	-- Draw shadow for non-disabled buttons
+	-- Draw shadow for non-disabled buttons (shadow function handles DPI scaling)
 	if state ~= "disabled" then
 		modernUI.drawShadow(x, y, width, height, 3, 0.2)
 	end
 	
-	-- Draw background
-	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
-	modernUI.drawRoundedRect(x, y, width, height, radius)
+	-- Scale coordinates and dimensions for drawing (functions handle DPI internally)
+	local scaledX = modernUI.dpi.scaleCoord(x)
+	local scaledY = modernUI.dpi.scaleCoord(y)
+	local scaledW = modernUI.dpi.scaleSize(width)
+	local scaledH = modernUI.dpi.scaleSize(height)
+	local scaledR = modernUI.dpi.scaleSize(radius)
 	
-	-- Draw border
+	-- Draw background using raw function (already scaled coordinates)
+	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
+	
+	-- Draw border using raw function
 	SetDrawColor(colors.border[1], colors.border[2], colors.border[3])
-	modernUI.drawRoundedRect(x-1, y-1, width+2, height+2, radius+1)
+	local borderWidth = modernUI.dpi.scaleSize(1)
+	modernUI.drawRoundedRectRaw(scaledX - borderWidth, scaledY - borderWidth, 
+								scaledW + 2*borderWidth, scaledH + 2*borderWidth, scaledR + borderWidth)
 	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
-	modernUI.drawRoundedRect(x, y, width, height, radius)
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
 	
-	-- Draw text
+	-- Draw text with DPI-scaled font
 	if label then
 		SetDrawColor(colors.text[1], colors.text[2], colors.text[3])
-		DrawString(x + width/2, y + 2, "CENTER_X", height - 4, "VAR", label)
+		local textHeight = modernUI.dpi.scaleFont(height - 4)
+		local textY = scaledY + (scaledH - textHeight) / 2
+		DrawString(scaledX + scaledW/2, textY, "CENTER_X", textHeight, "VAR", label)
 	end
 end
 
@@ -242,26 +484,143 @@ modernUI.inputStates = {
 	}
 }
 
--- Draw modern input field
+-- Draw modern input field - DPI Aware
 function modernUI.drawInput(x, y, width, height, state, radius)
 	radius = radius or 4
 	state = state or "normal"
 	
 	local colors = modernUI.inputStates[state]
 	
+	-- Scale coordinates and dimensions
+	local scaledX = modernUI.dpi.scaleCoord(x)
+	local scaledY = modernUI.dpi.scaleCoord(y)
+	local scaledW = modernUI.dpi.scaleSize(width)
+	local scaledH = modernUI.dpi.scaleSize(height)
+	local scaledR = modernUI.dpi.scaleSize(radius)
+	
 	-- Draw background
 	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
-	modernUI.drawRoundedRect(x, y, width, height, radius)
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
 	
 	-- Draw border (thicker for focus state)
-	local borderWidth = state == "focus" and 2 or 1
+	local borderWidth = modernUI.dpi.scaleSize(state == "focus" and 2 or 1)
 	SetDrawColor(colors.border[1], colors.border[2], colors.border[3])
 	for i = 1, borderWidth do
-		modernUI.drawRoundedRect(x-i, y-i, width+2*i, height+2*i, radius+i)
+		modernUI.drawRoundedRectRaw(scaledX - i, scaledY - i, scaledW + 2*i, scaledH + 2*i, scaledR + i)
 	end
 	-- Redraw background to create border effect
 	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
-	modernUI.drawRoundedRect(x, y, width, height, radius)
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
+end
+
+-- Draw modern checkbox - DPI Aware
+function modernUI.drawCheckbox(x, y, size, state, checked, radius)
+	radius = radius or 3
+	state = state or "normal"
+	
+	local colors = modernUI.checkboxStates[state]
+	if checked and state == "normal" then
+		colors = modernUI.checkboxStates.checked
+	end
+	
+	-- Scale coordinates and dimensions
+	local scaledX = modernUI.dpi.scaleCoord(x)
+	local scaledY = modernUI.dpi.scaleCoord(y)
+	local scaledSize = modernUI.dpi.scaleSize(size)
+	local scaledR = modernUI.dpi.scaleSize(radius)
+	
+	-- Draw background
+	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledSize, scaledSize, scaledR)
+	
+	-- Draw border
+	SetDrawColor(colors.border[1], colors.border[2], colors.border[3])
+	local borderWidth = modernUI.dpi.scaleSize(1)
+	modernUI.drawRoundedRectRaw(scaledX - borderWidth, scaledY - borderWidth, 
+								scaledSize + 2*borderWidth, scaledSize + 2*borderWidth, scaledR + borderWidth)
+	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledSize, scaledSize, scaledR)
+	
+	-- Draw checkmark if checked
+	if checked then
+		SetDrawColor(colors.check[1], colors.check[2], colors.check[3])
+		local checkSize = scaledSize * 0.6
+		local checkX = scaledX + (scaledSize - checkSize) / 2
+		local checkY = scaledY + (scaledSize - checkSize) / 2
+		
+		-- Simple checkmark using lines
+		local lineWidth = modernUI.dpi.scaleSize(2)
+		for i = 0, lineWidth - 1 do
+			-- Draw checkmark lines
+			DrawImage(nil, checkX + checkSize * 0.2 + i, checkY + checkSize * 0.5, 1, checkSize * 0.3)
+			DrawImage(nil, checkX + checkSize * 0.4 + i, checkY + checkSize * 0.7, 1, checkSize * 0.3)
+			DrawImage(nil, checkX + checkSize * 0.4, checkY + checkSize * 0.7 + i, checkSize * 0.4, 1)
+		end
+	end
+end
+
+-- Modern dropdown states (if not already defined)
+if not modernUI.dropdownStates then
+	modernUI.dropdownStates = {
+		normal = {
+			bg = {0.09, 0.11, 0.15},       -- Dark background
+			border = {0.29, 0.33, 0.39},   -- UI_BORDER
+			text = {0.98, 0.98, 0.99}      -- UI_TEXT_PRIMARY
+		},
+		hover = {
+			bg = {0.11, 0.13, 0.18},       -- Lighter background
+			border = {0.39, 0.45, 0.55},   -- Lighter border
+			text = {1, 1, 1}               -- Pure white
+		},
+		focus = {
+			bg = {0.11, 0.13, 0.18},       -- Lighter background
+			border = {0.39, 0.27, 0.89},   -- UI_PRIMARY
+			text = {1, 1, 1}               -- Pure white
+		},
+		disabled = {
+			bg = {0.06, 0.07, 0.09},       -- Very dark background
+			border = {0.19, 0.21, 0.24},   -- Dark border
+			text = {0.61, 0.64, 0.69}      -- UI_TEXT_MUTED
+		}
+	}
+end
+
+-- Draw modern dropdown - DPI Aware
+function modernUI.drawDropdown(x, y, width, height, state, radius)
+	radius = radius or 4
+	state = state or "normal"
+	
+	local colors = modernUI.dropdownStates[state]
+	
+	-- Scale coordinates and dimensions
+	local scaledX = modernUI.dpi.scaleCoord(x)
+	local scaledY = modernUI.dpi.scaleCoord(y)
+	local scaledW = modernUI.dpi.scaleSize(width)
+	local scaledH = modernUI.dpi.scaleSize(height)
+	local scaledR = modernUI.dpi.scaleSize(radius)
+	
+	-- Draw background
+	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
+	
+	-- Draw border
+	SetDrawColor(colors.border[1], colors.border[2], colors.border[3])
+	local borderWidth = modernUI.dpi.scaleSize(state == "focus" and 2 or 1)
+	modernUI.drawRoundedRectRaw(scaledX - borderWidth, scaledY - borderWidth, 
+								scaledW + 2*borderWidth, scaledH + 2*borderWidth, scaledR + borderWidth)
+	SetDrawColor(colors.bg[1], colors.bg[2], colors.bg[3])
+	modernUI.drawRoundedRectRaw(scaledX, scaledY, scaledW, scaledH, scaledR)
+	
+	-- Draw dropdown arrow
+	SetDrawColor(colors.text[1], colors.text[2], colors.text[3])
+	local arrowSize = modernUI.dpi.scaleSize(6)
+	local arrowX = scaledX + scaledW - scaledH/2 - arrowSize/2
+	local arrowY = scaledY + scaledH/2 - arrowSize/4
+	
+	-- Simple arrow using lines
+	for i = 0, arrowSize/2 do
+		DrawImage(nil, arrowX + i, arrowY + i, arrowSize - 2*i, 1)
+	end
 end
 
 -- Modern checkbox states
